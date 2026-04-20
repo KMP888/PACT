@@ -1,0 +1,1585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PACT — Post Approval Commitments Tracker | MCAZ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  // Configure pdf.js worker (used for extracting text from text-based PDFs)
+  if (window['pdfjsLib']) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+</script>
+<style>
+  :root {
+    --pact-blue: #2563eb;
+    --pact-purple: #7c3aed;
+  }
+  .pact-grad { background: linear-gradient(135deg, #1e3a8a 0%, #4338ca 45%, #6d28d9 100%); }
+  .pact-grad-soft { background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%); }
+  .pact-text-grad {
+    background: linear-gradient(90deg, #2563eb, #7c3aed);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .pact-ring { box-shadow: 0 0 0 2px rgba(124,58,237,0.25); }
+  .chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; font-size:11px; font-weight:600; }
+  .tab-btn.active { background: linear-gradient(90deg,#2563eb,#7c3aed); color: #fff; }
+  .tab-btn { transition: all 0.15s ease; }
+  .row-hover:hover { background: #f8fafc; }
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  .pulse-dot { width:8px; height:8px; border-radius:9999px; background:#10b981; box-shadow:0 0 0 0 rgba(16,185,129,.6); animation: pulse 1.8s infinite; display:inline-block; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.6);} 70% { box-shadow: 0 0 0 10px rgba(16,185,129,0);} 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0);} }
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px;}
+  .scroll-thin::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius:4px;}
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<!-- =============== HEADER =============== -->
+<header class="pact-grad text-white shadow-lg">
+  <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center font-black text-xl tracking-tight">P</div>
+      <div>
+        <div class="text-xs uppercase tracking-widest opacity-80">MCAZ &middot; Evaluation &amp; Registration Division</div>
+        <h1 class="text-xl font-bold leading-tight">Post Approval Commitments Tracker</h1>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="hidden md:flex items-center gap-2 text-xs bg-white/10 px-3 py-1.5 rounded-full border border-white/20">
+        <span class="pulse-dot"></span>
+        <span id="realtime-label">Real-time sync: ZimDis + SharePoint</span>
+      </div>
+      <div class="flex items-center gap-2 bg-white/10 rounded-lg border border-white/20 px-2 py-1.5">
+        <select id="role-switcher" class="bg-transparent text-sm font-semibold focus:outline-none">
+          <option value="ERD_ASSESSOR" class="text-slate-800">ERD Assessor</option>
+          <option value="GMP_INSPECTOR" class="text-slate-800">GMP Inspector</option>
+          <option value="PVCT_INSPECTOR" class="text-slate-800">PVCT Inspector</option>
+          <option value="MANUFACTURER" class="text-slate-800">Manufacturer (Industry)</option>
+          <option value="ADMIN" class="text-slate-800">Admin</option>
+        </select>
+      </div>
+      <div id="manu-context-wrap" class="hidden items-center gap-2 bg-white/10 rounded-lg border border-white/20 px-2 py-1.5">
+        <span class="text-xs opacity-80">Company:</span>
+        <select id="manu-context" class="bg-transparent text-sm font-semibold focus:outline-none"></select>
+      </div>
+      <div class="hidden md:block text-right text-xs">
+        <div class="font-semibold" id="user-name">K. Pindura</div>
+        <div class="opacity-80" id="user-email">kpindura@mcaz.co.zw</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nav tabs -->
+  <nav class="max-w-7xl mx-auto px-4 pb-3">
+    <div class="flex flex-wrap gap-1">
+      <button data-tab="dashboard" class="tab-btn active px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Dashboard</button>
+      <button data-tab="ingest" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Ingest</button>
+      <button data-tab="register" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Register</button>
+      <button data-tab="followup" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Follow-up</button>
+      <button data-tab="alerts" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Alerts <span id="alert-count-badge" class="ml-1 px-1.5 py-0 rounded-full bg-rose-500 text-xs">0</span></button>
+      <button data-tab="settings" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 hover:bg-white/20">Settings</button>
+    </div>
+  </nav>
+</header>
+
+<main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+
+  <!-- =============== DASHBOARD =============== -->
+  <section id="tab-dashboard" class="tab-panel">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs uppercase text-slate-500">Total commitments</div>
+        <div class="text-3xl font-extrabold pact-text-grad" id="kpi-total">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs uppercase text-slate-500">Open</div>
+        <div class="text-3xl font-extrabold text-blue-600" id="kpi-open">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs uppercase text-slate-500">Due in &lt; 30 days</div>
+        <div class="text-3xl font-extrabold text-amber-600" id="kpi-duesoon">0</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <div class="text-xs uppercase text-slate-500">Overdue</div>
+        <div class="text-3xl font-extrabold text-rose-600" id="kpi-overdue">0</div>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4 mt-4">
+      <div class="md:col-span-2 bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="font-bold text-slate-700 mb-3">Commitments by category</h3>
+        <div id="cat-bars" class="space-y-2"></div>
+      </div>
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="font-bold text-slate-700 mb-3">Recent activity</h3>
+        <ul id="activity-feed" class="space-y-2 text-sm max-h-80 overflow-y-auto scroll-thin"></ul>
+      </div>
+    </div>
+
+    <div class="mt-4 bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+      <h3 class="font-bold text-slate-700 mb-3">Your queue — <span id="role-label-dash">ERD Assessor</span></h3>
+      <div id="my-queue" class="divide-y divide-slate-100"></div>
+    </div>
+
+    <!-- GMP inspector / Manufacturer panel: information requests to EVR -->
+    <div id="manu-panel" class="mt-4 bg-white rounded-xl p-5 border border-slate-200 shadow-sm hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-slate-700">Information requests to EVR</h3>
+        <button id="btn-request-report" class="px-3 py-2 text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold">Request information from EVR</button>
+      </div>
+      <p class="text-sm text-slate-600 mb-3" id="req-panel-help">GMP inspectors raise these when they need additional information from the Evaluation &amp; Registration Division — e.g. during a follow-up inspection, or when reviewing commitment evidence. Manufacturers can use the same channel to request copies of approval letters or status updates. ERD receives an email and can attach the signed response directly inside PACT.</p>
+      <div id="manu-my-requests" class="space-y-2"></div>
+    </div>
+
+    <!-- ERD/Admin panel: incoming report requests -->
+    <div id="erd-panel" class="mt-4 bg-white rounded-xl p-5 border border-slate-200 shadow-sm hidden">
+      <h3 class="font-bold text-slate-700 mb-3">Incoming information requests</h3>
+      <p class="text-xs text-slate-500 mb-3">Requests from GMP inspectors and manufacturers. Attach the signed PDF report when fulfilling — the requester can download it from their PACT dashboard.</p>
+      <div id="erd-incoming-requests" class="space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- =============== INGEST =============== -->
+  <section id="tab-ingest" class="tab-panel hidden">
+    <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Folder upload card -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="chip bg-blue-100 text-blue-700">Source 1</span>
+          <h3 class="font-bold">Folder / batch upload</h3>
+        </div>
+        <p class="text-sm text-slate-600 mb-3">Drop a folder of registration certificates, GMP certificates, or approval letters. Text PDFs are auto-parsed; scanned pages are flagged for manual entry.</p>
+        <label for="file-input" class="block border-2 border-dashed border-indigo-300 hover:border-indigo-500 rounded-xl p-6 text-center cursor-pointer pact-grad-soft transition">
+          <div class="text-indigo-700 font-semibold">Click or drop files here</div>
+          <div class="text-xs text-slate-500 mt-1">PDF, PNG, JPG, DOCX</div>
+        </label>
+        <input id="file-input" type="file" multiple webkitdirectory directory class="hidden" accept=".pdf,.png,.jpg,.jpeg,.docx"/>
+        <div class="flex gap-2 mt-2">
+          <button id="file-input-open" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg font-semibold">Browse files</button>
+          <input id="file-input-single" type="file" multiple class="hidden" accept=".pdf,.png,.jpg,.jpeg,.docx"/>
+        </div>
+      </div>
+
+      <!-- ZimDis harvest -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="chip bg-purple-100 text-purple-700">Source 2</span>
+          <h3 class="font-bold">ZimDis API harvest</h3>
+        </div>
+        <p class="text-sm text-slate-600 mb-3">Pulls newly-approved products and their registration commitments from the central ZimDis database.</p>
+        <div class="text-xs text-slate-500 mb-2">Endpoint: <code class="bg-slate-100 px-1 rounded">GET /zimdis/api/v1/commitments?since=…</code></div>
+        <button id="btn-zimdis" class="w-full px-3 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-90 text-white rounded-lg font-semibold text-sm">Harvest from ZimDis</button>
+        <div id="zimdis-status" class="text-xs text-slate-500 mt-2">Last sync: never</div>
+      </div>
+
+      <!-- SharePoint harvest -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="chip bg-indigo-100 text-indigo-700">Source 3</span>
+          <h3 class="font-bold">SharePoint collection</h3>
+        </div>
+        <p class="text-sm text-slate-600 mb-3">Scans the MCAZ ERD SharePoint library for new certificates and commitment letters dropped by assessors.</p>
+        <div class="text-xs text-slate-500 mb-2">Library: <code class="bg-slate-100 px-1 rounded">MCAZ-ERD / Approved Dossiers</code></div>
+        <button id="btn-sharepoint" class="w-full px-3 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:opacity-90 text-white rounded-lg font-semibold text-sm">Collect from SharePoint</button>
+        <div id="sp-status" class="text-xs text-slate-500 mt-2">Last sync: never</div>
+      </div>
+
+      <!-- Variations approval letters batch -->
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="chip bg-fuchsia-100 text-fuchsia-700">Source 4</span>
+          <h3 class="font-bold">Variations approval letters</h3>
+        </div>
+        <p class="text-sm text-slate-600 mb-3">Batch ingest approved Type IA/IB/II variation letters. Captures variation reference, variation type, and splits each numbered commitment into its own register row.</p>
+        <label for="var-input" class="block border-2 border-dashed border-fuchsia-300 hover:border-fuchsia-500 rounded-xl p-6 text-center cursor-pointer transition" style="background:linear-gradient(135deg,#fdf4ff 0%,#f5f3ff 100%);">
+          <div class="text-fuchsia-700 font-semibold">Drop variation letters here</div>
+          <div class="text-xs text-slate-500 mt-1">PDF, DOCX · folder or multi-file</div>
+        </label>
+        <input id="var-input" type="file" multiple webkitdirectory directory class="hidden" accept=".pdf,.docx"/>
+        <div class="flex gap-2 mt-2">
+          <button id="var-input-open" class="px-3 py-1.5 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-sm rounded-lg font-semibold">Browse files</button>
+          <input id="var-input-single" type="file" multiple class="hidden" accept=".pdf,.docx"/>
+        </div>
+        <div id="var-status" class="text-xs text-slate-500 mt-2">Ready.</div>
+      </div>
+    </div>
+
+    <!-- Review queue -->
+    <div class="mt-6 bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold">Review queue <span class="text-sm font-normal text-slate-500">(confirm extracted fields before saving to register)</span></h3>
+        <div class="flex gap-2">
+          <button id="btn-review-approve-all" class="px-3 py-1.5 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">Approve all</button>
+          <button id="btn-review-clear" class="px-3 py-1.5 text-sm bg-slate-200 hover:bg-slate-300 rounded-lg font-semibold">Clear</button>
+        </div>
+      </div>
+      <div id="review-queue" class="space-y-3"></div>
+      <div id="review-empty" class="text-sm text-slate-400 py-6 text-center">No items awaiting review. Upload a folder or run a harvest to populate this queue.</div>
+    </div>
+  </section>
+
+  <!-- =============== REGISTER =============== -->
+  <section id="tab-register" class="tab-panel hidden">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap gap-2 items-center">
+        <input id="reg-search" placeholder="Search manufacturer, file no., product…" class="px-3 py-2 border border-slate-300 rounded-lg text-sm w-72"/>
+        <select id="reg-status" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          <option value="">All statuses</option>
+          <option>Open</option><option>In Progress</option><option>Submitted</option><option>Completed</option><option>Overdue</option>
+        </select>
+        <select id="reg-assign" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          <option value="">All assignees</option>
+          <option value="GMP">GMP Inspectors</option>
+          <option value="PVCT">PVCT Inspectors</option>
+          <option value="Both">Both</option>
+        </select>
+        <select id="reg-category" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          <option value="">All categories</option>
+          <option>Stability</option><option>Pharmacovigilance</option><option>Quality</option><option>Labelling</option><option>Manufacturing</option><option>Variation</option>
+        </select>
+        <div class="ml-auto flex gap-2">
+          <button id="btn-export-csv" class="px-3 py-2 text-sm bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-semibold">Export CSV</button>
+          <button id="btn-export-json" class="px-3 py-2 text-sm border border-slate-300 hover:bg-slate-50 rounded-lg font-semibold">Export JSON</button>
+          <label class="px-3 py-2 text-sm border border-slate-300 hover:bg-slate-50 rounded-lg font-semibold cursor-pointer">Import JSON
+            <input id="import-json" type="file" accept="application/json" class="hidden"/>
+          </label>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50 text-slate-600">
+            <tr>
+              <th class="text-left p-3">ID</th>
+              <th class="text-left p-3">File No.</th>
+              <th class="text-left p-3">Manufacturer</th>
+              <th class="text-left p-3">Product</th>
+              <th class="text-left p-3">Commitment</th>
+              <th class="text-left p-3">Category</th>
+              <th class="text-left p-3">Due</th>
+              <th class="text-left p-3">Status</th>
+              <th class="text-left p-3">Assignee</th>
+              <th class="text-left p-3">Source</th>
+            </tr>
+          </thead>
+          <tbody id="reg-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <div id="reg-empty" class="p-6 text-sm text-slate-400 text-center hidden">No commitments match your filter.</div>
+    </div>
+  </section>
+
+  <!-- =============== FOLLOW-UP =============== -->
+  <section id="tab-followup" class="tab-panel hidden">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="font-bold text-lg">Follow-up kanban — <span id="role-label-kanban" class="text-slate-600"></span></h3>
+      <div class="text-xs text-slate-500">Drag cards between columns to update status.</div>
+    </div>
+    <div class="grid md:grid-cols-4 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3 min-h-[300px]" data-col="Open">
+        <div class="font-bold text-blue-700 flex items-center justify-between mb-2">Open <span class="text-xs bg-blue-100 px-2 py-0.5 rounded-full" id="col-count-Open">0</span></div>
+        <div class="space-y-2" data-col-body="Open"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3 min-h-[300px]" data-col="In Progress">
+        <div class="font-bold text-amber-700 flex items-center justify-between mb-2">In Progress <span class="text-xs bg-amber-100 px-2 py-0.5 rounded-full" id="col-count-InProgress">0</span></div>
+        <div class="space-y-2" data-col-body="In Progress"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3 min-h-[300px]" data-col="Submitted">
+        <div class="font-bold text-purple-700 flex items-center justify-between mb-2">Submitted <span class="text-xs bg-purple-100 px-2 py-0.5 rounded-full" id="col-count-Submitted">0</span></div>
+        <div class="space-y-2" data-col-body="Submitted"></div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-3 min-h-[300px]" data-col="Completed">
+        <div class="font-bold text-emerald-700 flex items-center justify-between mb-2">Completed <span class="text-xs bg-emerald-100 px-2 py-0.5 rounded-full" id="col-count-Completed">0</span></div>
+        <div class="space-y-2" data-col-body="Completed"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============== ALERTS =============== -->
+  <section id="tab-alerts" class="tab-panel hidden">
+    <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold">Real-time alerts</h3>
+        <button id="btn-run-alert-check" class="px-3 py-1.5 text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold">Run alert check now</button>
+      </div>
+      <p class="text-sm text-slate-600 mb-4">Commitments within <span id="alert-window-label" class="font-semibold">14</span> days of their due date, or already overdue, are flagged here and automatically emailed to the assigned role inbox.</p>
+      <div id="alert-list" class="space-y-2"></div>
+    </div>
+
+    <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm mt-4">
+      <h3 class="font-bold mb-2">Email outbox (simulated)</h3>
+      <p class="text-xs text-slate-500 mb-3">In production, PACT hands these payloads to <code class="bg-slate-100 px-1 rounded">Exchange / SMTP / Graph API</code>. For the prototype they're logged here so you can review the message that would be sent.</p>
+      <div id="email-outbox" class="space-y-2 text-sm"></div>
+    </div>
+  </section>
+
+  <!-- =============== SETTINGS =============== -->
+  <section id="tab-settings" class="tab-panel hidden">
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="font-bold mb-3">Alert rules</h3>
+        <label class="block text-sm mb-2">Days before due date to alert
+          <input id="set-days" type="number" min="1" max="180" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+        </label>
+        <label class="block text-sm mb-2">GMP inspectorate inbox
+          <input id="set-gmp-email" type="email" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+        </label>
+        <label class="block text-sm mb-2">PVCT inspectorate inbox
+          <input id="set-pvct-email" type="email" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+        </label>
+        <label class="block text-sm mb-2">ERD assessor inbox
+          <input id="set-erd-email" type="email" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg"/>
+        </label>
+        <button id="btn-save-settings" class="mt-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold">Save settings</button>
+      </div>
+      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+        <h3 class="font-bold mb-3">Integrations</h3>
+        <div class="space-y-3 text-sm">
+          <div>
+            <div class="font-semibold">ZimDis API</div>
+            <label class="block mt-1">Base URL
+              <input id="set-zimdis-url" type="text" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="https://zimdis.mcaz.co.zw/api/v1"/>
+            </label>
+            <label class="block mt-1">API token
+              <input id="set-zimdis-token" type="password" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="••••••••"/>
+            </label>
+          </div>
+          <div class="pt-3 border-t border-slate-100">
+            <div class="font-semibold">SharePoint</div>
+            <label class="block mt-1">Site URL
+              <input id="set-sp-url" type="text" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="https://mcazco.sharepoint.com/sites/ERD"/>
+            </label>
+            <label class="block mt-1">Library name
+              <input id="set-sp-lib" type="text" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="Approved Dossiers"/>
+            </label>
+          </div>
+          <div class="pt-3 border-t border-slate-100">
+            <div class="font-semibold">SSO</div>
+            <div class="text-xs text-slate-500">Production deploys behind MCAZ intranet with Azure AD / ADFS. Roles map to the inspectorate AD groups. In this prototype, the header role switcher simulates the signed-in user.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm mt-4">
+      <h3 class="font-bold mb-2">Danger zone</h3>
+      <button id="btn-reset-seed" class="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-semibold">Reset to demo seed data</button>
+      <span class="text-xs text-slate-500 ml-2">Replaces the current register with the shipped demo commitments.</span>
+    </div>
+  </section>
+</main>
+
+<!-- =============== DETAIL DRAWER =============== -->
+<div id="drawer" class="fixed inset-0 bg-black/40 hidden z-50">
+  <div class="absolute right-0 top-0 h-full w-full md:w-[560px] bg-white shadow-2xl overflow-y-auto">
+    <div class="pact-grad text-white p-5 flex items-start justify-between">
+      <div>
+        <div class="text-xs uppercase opacity-80" id="d-id">CMT-0000</div>
+        <h2 class="text-lg font-bold" id="d-product">—</h2>
+        <div class="text-sm opacity-80" id="d-sub">—</div>
+      </div>
+      <button id="d-close" class="text-2xl leading-none">×</button>
+    </div>
+    <div class="p-5 space-y-4 text-sm">
+      <div class="grid grid-cols-2 gap-3">
+        <label>File No.<input id="d-fileno" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Manufacturer<input id="d-manu" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Category
+          <select id="d-cat" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">
+            <option>Stability</option><option>Pharmacovigilance</option><option>Quality</option><option>Labelling</option><option>Manufacturing</option><option>Variation</option>
+          </select>
+        </label>
+        <label>Assignee
+          <select id="d-assign" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">
+            <option>GMP</option><option>PVCT</option><option>Both</option>
+          </select>
+        </label>
+        <label>Due date<input id="d-due" type="date" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Status
+          <select id="d-status" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">
+            <option>Open</option><option>In Progress</option><option>Submitted</option><option>Completed</option><option>Overdue</option>
+          </select>
+        </label>
+      </div>
+      <label class="block">Commitment text
+        <textarea id="d-text" rows="3" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"></textarea>
+      </label>
+      <div class="flex flex-wrap gap-2" id="d-actions">
+        <button id="d-save" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Save changes</button>
+        <button id="d-email" class="px-3 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold">Send email alert</button>
+        <button id="d-mark-submitted" class="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-semibold hidden">Mark as Submitted</button>
+        <button id="d-delete" class="px-3 py-2 border border-rose-300 text-rose-600 rounded-lg font-semibold">Delete</button>
+      </div>
+
+      <!-- Evidence of commitment completion -->
+      <div id="d-evidence-wrap" class="border-t border-slate-100 pt-4">
+        <div class="flex items-center justify-between mb-2">
+          <h4 class="font-bold">Evidence of completion</h4>
+          <label class="px-3 py-1.5 text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold cursor-pointer">
+            Upload evidence
+            <input id="d-evidence-file" type="file" multiple class="hidden" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.zip"/>
+          </label>
+        </div>
+        <p class="text-xs text-slate-500 mb-2">Manufacturers upload inspection reports, CoAs, stability data, validation reports, etc. ERD &amp; GMP inspectors review and either accept or request more.</p>
+        <div id="d-evidence-list" class="space-y-2"></div>
+      </div>
+      <div class="border-t border-slate-100 pt-4">
+        <h4 class="font-bold mb-2">Timeline</h4>
+        <div id="d-timeline" class="space-y-2"></div>
+        <div class="flex gap-2 mt-3">
+          <input id="d-note" placeholder="Add a note…" class="flex-1 px-2 py-1.5 border border-slate-300 rounded-md"/>
+          <button id="d-note-add" class="px-3 py-1.5 bg-slate-700 text-white rounded-lg font-semibold">Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============== EMAIL PREVIEW MODAL =============== -->
+<div id="email-modal" class="fixed inset-0 bg-black/40 hidden z-50 items-center justify-center p-4">
+  <div class="bg-white rounded-xl max-w-xl w-full shadow-2xl">
+    <div class="pact-grad text-white p-4 rounded-t-xl flex items-center justify-between">
+      <h3 class="font-bold">Email alert preview</h3>
+      <button id="em-close" class="text-2xl leading-none">×</button>
+    </div>
+    <div class="p-5 text-sm space-y-2">
+      <div><span class="text-slate-500">From:</span> <span id="em-from">pact@mcaz.co.zw</span></div>
+      <div><span class="text-slate-500">To:</span> <span id="em-to">—</span></div>
+      <div><span class="text-slate-500">Subject:</span> <span id="em-subj" class="font-semibold">—</span></div>
+      <hr/>
+      <pre id="em-body" class="whitespace-pre-wrap font-mono text-xs bg-slate-50 p-3 rounded-lg"></pre>
+      <div class="flex gap-2 justify-end">
+        <button id="em-cancel" class="px-3 py-1.5 border border-slate-300 rounded-lg">Cancel</button>
+        <button id="em-send" class="px-3 py-1.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold">Send (simulate)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============== EVR REPORT REQUEST MODAL =============== -->
+<div id="report-modal" class="fixed inset-0 bg-black/40 hidden z-50 items-center justify-center p-4">
+  <div class="bg-white rounded-xl max-w-xl w-full shadow-2xl">
+    <div class="pact-grad text-white p-4 rounded-t-xl flex items-center justify-between">
+      <h3 class="font-bold">Request report from EVR</h3>
+      <button id="rm-close" class="text-2xl leading-none">×</button>
+    </div>
+    <div class="p-5 text-sm space-y-3">
+      <label class="block">Report type
+        <select id="rm-type" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">
+          <option>Assessment report</option>
+          <option>GMP inspection report</option>
+          <option>Registration status letter</option>
+          <option>Outstanding commitments summary</option>
+          <option>Other (specify below)</option>
+        </select>
+      </label>
+      <label class="block">Related file number / product
+        <input id="rm-file" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md" placeholder="e.g. L728 — Levosalbutamol Inhaler"/>
+      </label>
+      <label class="block">Details / reason
+        <textarea id="rm-reason" rows="4" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md" placeholder="Briefly describe what you need and why…"></textarea>
+      </label>
+      <div class="flex gap-2 justify-end">
+        <button id="rm-cancel" class="px-3 py-1.5 border border-slate-300 rounded-lg">Cancel</button>
+        <button id="rm-submit" class="px-3 py-1.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg font-semibold">Submit request</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============== TOAST =============== -->
+<div id="toast" class="fixed bottom-4 right-4 hidden z-[60] bg-slate-900 text-white px-4 py-2 rounded-lg shadow-lg text-sm"></div>
+
+<footer class="max-w-7xl mx-auto px-6 py-10 text-center text-xs text-slate-400">
+  PACT prototype &middot; Medicines Control Authority of Zimbabwe &middot; built for local demo — all data stays in your browser.
+</footer>
+
+<script>
+// =========================================================================
+// PACT — Post Approval Commitments Tracker
+// Self-contained client-side prototype. No backend required.
+// State lives in memory + localStorage for session continuity.
+// =========================================================================
+
+// Server-backed mode: state is loaded from and persisted to the Express API.
+// Falls back to localStorage only if the API is unreachable (offline/demo).
+const LS_KEY = 'pact.state.v1';
+const API_BASE = '';
+function apiHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'X-PACT-Role':    (typeof currentRole !== 'undefined' && currentRole) || 'ERD_ASSESSOR',
+    'X-PACT-Name':    (typeof ROLES !== 'undefined' && ROLES[currentRole]?.name) || 'Unknown',
+    'X-PACT-Company': (typeof currentManufacturer !== 'undefined' && currentManufacturer) || '',
+  };
+}
+let _saveTimer = null;
+let _serverDown = false;
+const ROLES = {
+  ERD_ASSESSOR:   { label: 'ERD Assessor',   canEdit:true,  canAssign:true,  canDelete:false, email:'erd@mcaz.co.zw',  name:'K. Pindura' },
+  GMP_INSPECTOR:  { label: 'GMP Inspector',  canEdit:true,  canAssign:false, canDelete:false, email:'gmp@mcaz.co.zw',  name:'Insp. Moyo' },
+  PVCT_INSPECTOR: { label: 'PVCT Inspector', canEdit:true,  canAssign:false, canDelete:false, email:'pvct@mcaz.co.zw', name:'Insp. Chikore' },
+  ADMIN:          { label: 'Administrator',  canEdit:true,  canAssign:true,  canDelete:true,  email:'admin@mcaz.co.zw',name:'System Admin' },
+  MANUFACTURER:   { label: 'Manufacturer',   canEdit:false, canAssign:false, canDelete:false, email:'qa@manufacturer.com',name:'QA Manager' },
+};
+let currentManufacturer = null;  // Company name when MANUFACTURER role is active
+const CATS = ['Stability','Pharmacovigilance','Quality','Labelling','Manufacturing','Variation'];
+const SEED = () => ({
+  settings: {
+    alertDays: 30,
+    emails: { GMP:'gmp-inspectorate@mcaz.co.zw', PVCT:'pvct@mcaz.co.zw', ERD:'erd@mcaz.co.zw' },
+    zimdis: { url:'https://zimdis.mcaz.co.zw/api/v1', token:'' },
+    sharepoint: { url:'https://mcazco.sharepoint.com/sites/ERD', lib:'Approved Dossiers' },
+  },
+  commitments: seedCommitments(),
+  review: [],
+  activity: [{ at:new Date().toISOString(), who:'System', text:'PACT initialised with demo seed data.' }],
+  outbox: [],
+  reports: [],      // Manufacturer → EVR report requests
+  evidence: [],     // Cross-ref log of all uploaded evidence files
+  lastSync: { zimdis:null, sharepoint:null },
+});
+
+function seedCommitments() {
+  const today = new Date();
+  const future = (d) => { const x = new Date(today); x.setDate(x.getDate()+d); return x.toISOString().slice(0,10); };
+  const nowIso = () => new Date().toISOString();
+  return [
+    { id:'CMT-0001', fileNumber:'L728', manufacturer:'Cipla Ltd', productName:'Levosalbutamol Tartrate 45 mcg Inhaler', certificateType:'Registration Certificate', commitmentText:'Submit 24-month long-term stability data within 12 months of approval.', category:'Stability', dueDate:future(180), status:'Open', assignedTo:'GMP', source:'Folder Upload', sourceFile:'L728_RegCert.pdf', addedBy:'K. Pindura', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0002', fileNumber:'M252', manufacturer:'Aurobindo Pharma', productName:'Amoxicillin 500 mg Capsules', certificateType:'Variation Approval', commitmentText:'Implement approved change of API supplier within 6 months and submit Batch Manufacturing Records.', category:'Manufacturing', dueDate:future(45), status:'In Progress', assignedTo:'Both', source:'ZimDis API', sourceFile:null, addedBy:'System (ZimDis)', addedAt:nowIso(), notes:[{at:nowIso(), by:'Insp. Moyo', text:'Site inspection scheduled for next month.'}] },
+    { id:'CMT-0003', fileNumber:'K198', manufacturer:'Varichem Pharmaceuticals', productName:'Artemether/Lumefantrine 20/120 mg Tablets', certificateType:'Registration Certificate', commitmentText:'Establish and submit a local PSUR cycle aligned with WHO-PQ reporting.', category:'Pharmacovigilance', dueDate:future(-10), status:'Overdue', assignedTo:'PVCT', source:'SharePoint', sourceFile:'K198_RegCert.pdf', addedBy:'K. Pindura', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0004', fileNumber:'N045', manufacturer:'Glenmark Pharmaceuticals', productName:'Telmisartan 40 mg Tablets', certificateType:'Registration Certificate', commitmentText:'Revise patient information leaflet to include Shona + Ndebele translations within 9 months.', category:'Labelling', dueDate:future(120), status:'Open', assignedTo:'ERD', source:'Folder Upload', sourceFile:'N045_RegCert.pdf', addedBy:'K. Pindura', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0005', fileNumber:'P311', manufacturer:'Hetero Labs', productName:'Dolutegravir 50 mg Tablets', certificateType:'Registration Certificate', commitmentText:'Submit on-going stability protocol results annually for the first three years.', category:'Stability', dueDate:future(25), status:'Open', assignedTo:'GMP', source:'ZimDis API', sourceFile:null, addedBy:'System (ZimDis)', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0006', fileNumber:'Q770', manufacturer:'Dr. Reddy\u2019s', productName:'Metformin HCl 500 mg Tablets', certificateType:'GMP Certificate', commitmentText:'Close out NC-2024-17 (equipment qualification deviation) before next re-inspection.', category:'Quality', dueDate:future(-35), status:'Overdue', assignedTo:'GMP', source:'Folder Upload', sourceFile:'Q770_GMPCert.pdf', addedBy:'Insp. Moyo', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0007', fileNumber:'R512', manufacturer:'Datlabs (Pvt) Ltd', productName:'Paracetamol 500 mg Tablets', certificateType:'Registration Certificate', commitmentText:'Submit post-marketing PV signal report 6 months after market launch.', category:'Pharmacovigilance', dueDate:future(75), status:'In Progress', assignedTo:'PVCT', source:'SharePoint', sourceFile:'R512_RegCert.pdf', addedBy:'Insp. Chikore', addedAt:nowIso(), notes:[] },
+    { id:'CMT-0008', fileNumber:'S124', manufacturer:'CAPS Holdings', productName:'Ferrous Sulphate 200 mg Tablets', certificateType:'Variation Approval', commitmentText:'Submit process validation report for new packaging line within 4 months.', category:'Manufacturing', dueDate:future(12), status:'Open', assignedTo:'GMP', source:'Folder Upload', sourceFile:'S124_Variation.pdf', addedBy:'K. Pindura', addedAt:nowIso(), notes:[] },
+  ];
+}
+
+let state = loadState() || SEED();
+// Backfill new fields on pre-existing stored state
+state.reports = state.reports || [];
+state.evidence = state.evidence || [];
+state.commitments.forEach(c => { c.evidence = c.evidence || []; });
+let currentRole = 'ERD_ASSESSOR';
+
+function loadState() {
+  // Synchronous local fallback for first-paint; server state arrives in init() via fetchServerState().
+  try { const s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+}
+function saveState() {
+  // Local mirror (for offline continuity) + debounced push to server.
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e){}
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(pushServerState, 300);
+}
+async function fetchServerState() {
+  try {
+    const r = await fetch(API_BASE + '/api/state', { headers: apiHeaders() });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const s = await r.json();
+    state = s;
+    state.reports = state.reports || [];
+    state.evidence = state.evidence || [];
+    state.commitments.forEach(c => { c.evidence = c.evidence || []; });
+    _serverDown = false;
+    return true;
+  } catch (err) {
+    console.warn('[pact] server unreachable, using local state:', err.message);
+    _serverDown = true;
+    return false;
+  }
+}
+async function pushServerState() {
+  if (_serverDown) return;
+  try {
+    await fetch(API_BASE + '/api/state', {
+      method: 'PUT',
+      headers: apiHeaders(),
+      body: JSON.stringify(state),
+    });
+  } catch (err) {
+    console.warn('[pact] state push failed:', err.message);
+    _serverDown = true;
+  }
+}
+async function uploadEvidenceToServer(files, commitmentId) {
+  const form = new FormData();
+  for (const f of files) form.append('files', f);
+  const r = await fetch(API_BASE + '/api/evidence', {
+    method: 'POST',
+    headers: { 'X-PACT-Role': currentRole, 'X-PACT-Name': ROLES[currentRole]?.name || 'Unknown', 'X-PACT-Company': currentManufacturer || '' },
+    body: form,
+  });
+  if (!r.ok) throw new Error('Upload failed (HTTP ' + r.status + ')');
+  return r.json();
+}
+function logActivity(text) {
+  state.activity.unshift({ at:new Date().toISOString(), who:ROLES[currentRole].name, text });
+  state.activity = state.activity.slice(0,40);
+}
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),2400); }
+function fmtDate(s){ if(!s) return '—'; const d=new Date(s); return d.toISOString().slice(0,10); }
+function daysUntil(s){ if(!s) return Infinity; const d=new Date(s); const now=new Date(); return Math.ceil((d-now)/(1000*60*60*24)); }
+function nextId(){ const n = (state.commitments.length+state.review.length+1); return 'CMT-'+String(n).padStart(4,'0'); }
+
+// =============== AUTO-STATUS (Overdue) ===============
+function reconcileStatuses() {
+  state.commitments.forEach(c => {
+    if (c.status !== 'Completed' && c.status !== 'Submitted' && daysUntil(c.dueDate) < 0) {
+      c.status = 'Overdue';
+    }
+  });
+}
+
+// =============== TABS ===============
+const tabs = document.querySelectorAll('.tab-btn');
+const panels = document.querySelectorAll('.tab-panel');
+tabs.forEach(btn => btn.addEventListener('click', () => {
+  tabs.forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  panels.forEach(p => p.classList.add('hidden'));
+  document.getElementById('tab-'+btn.dataset.tab).classList.remove('hidden');
+  render();
+}));
+
+// =============== ROLE SWITCHER ===============
+document.getElementById('role-switcher').addEventListener('change', (e) => {
+  currentRole = e.target.value;
+  const r = ROLES[currentRole];
+  document.getElementById('user-name').textContent = r.name;
+  document.getElementById('user-email').textContent = r.email;
+  document.getElementById('role-label-dash').textContent = r.label;
+  document.getElementById('role-label-kanban').textContent = r.label;
+  syncManufacturerContext();
+  logActivity('Signed in as '+r.label+(currentManufacturer?` (${currentManufacturer})`:''));
+  saveState();
+  render();
+});
+
+function syncManufacturerContext() {
+  const wrap = document.getElementById('manu-context-wrap');
+  const sel = document.getElementById('manu-context');
+  const unique = [...new Set(state.commitments.map(c => c.manufacturer))].sort();
+  sel.innerHTML = unique.map(m => `<option value="${m.replace(/"/g,'&quot;')}">${m}</option>`).join('');
+  if (currentRole === 'MANUFACTURER') {
+    if (!currentManufacturer || !unique.includes(currentManufacturer)) currentManufacturer = unique[0] || '';
+    sel.value = currentManufacturer;
+    wrap.classList.remove('hidden'); wrap.classList.add('flex');
+  } else {
+    currentManufacturer = null;
+    wrap.classList.add('hidden'); wrap.classList.remove('flex');
+  }
+}
+document.getElementById('manu-context').addEventListener('change', (e) => {
+  currentManufacturer = e.target.value;
+  logActivity(`Switched company context to ${currentManufacturer}`);
+  render();
+});
+
+// =============== RENDER ===============
+function render() {
+  reconcileStatuses();
+  renderKpis();
+  renderCatBars();
+  renderActivity();
+  renderQueue();
+  renderRegister();
+  renderKanban();
+  renderAlerts();
+  renderOutbox();
+  renderSettings();
+  renderManuPanel();
+  renderErdPanel();
+  saveState();
+}
+
+function renderManuPanel() {
+  const panel = document.getElementById('manu-panel');
+  const canRequest = currentRole === 'MANUFACTURER' || currentRole === 'GMP_INSPECTOR';
+  if (canRequest) {
+    panel.classList.remove('hidden');
+    // "My requests" — what the current signed-in user has raised
+    const mine = state.reports.filter(r => {
+      if (currentRole === 'MANUFACTURER') return r.requesterRole === 'MANUFACTURER' && r.from === currentManufacturer;
+      return r.requesterRole === 'GMP_INSPECTOR' && r.requesterName === ROLES[currentRole].name;
+    });
+    // Tweak helper text per role
+    document.getElementById('req-panel-help').textContent = currentRole === 'GMP_INSPECTOR'
+      ? 'Use this whenever you need new information from EVR during an inspection or follow-up — assessment outcomes, prior queries, registration status, or copies of approval letters. ERD receives an email and attaches the signed response directly in PACT.'
+      : 'Request copies of approval letters, registration status updates, or clarifications from MCAZ ERD. ERD receives an email and attaches the signed response directly in PACT.';
+    document.getElementById('manu-my-requests').innerHTML = mine.length ? mine.map(r => `
+      <div class="border border-slate-200 rounded-lg p-3 bg-slate-50">
+        <div class="flex items-center justify-between">
+          <div class="font-semibold">${r.type} <span class="text-xs text-slate-500 font-normal">· ${new Date(r.at).toLocaleString()}</span></div>
+          <span class="chip ${r.status==='Fulfilled'?'bg-emerald-100 text-emerald-700':r.status==='In Progress'?'bg-amber-100 text-amber-700':'bg-blue-100 text-blue-700'}">${r.status}</span>
+        </div>
+        <div class="text-xs text-slate-600 mt-1">${r.file||''}</div>
+        <div class="text-sm mt-1">${r.reason}</div>
+        ${r.response ? `
+          <div class="mt-2 pt-2 border-t border-slate-200 text-xs">
+            <span class="font-semibold text-emerald-700">Response from ERD:</span>
+            <div class="mt-1 flex items-center gap-2">
+              ${r.response.url ? `<a href="${r.response.url}" target="_blank" class="px-2 py-1 bg-emerald-600 text-white rounded-md">Download ${r.response.name||'response'}</a>`
+                : r.response.dataUrl ? `<a href="${r.response.dataUrl}" download="${r.response.name||'response'}" class="px-2 py-1 bg-emerald-600 text-white rounded-md">Download ${r.response.name||'response'}</a>`
+                : '<span class="text-slate-500">No file attached.</span>'}
+              ${r.response.note ? `<span class="text-slate-600">— ${r.response.note}</span>` : ''}
+            </div>
+          </div>` : ''}
+      </div>`).join('') : '<div class="text-sm text-slate-400">No requests yet.</div>';
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+function renderErdPanel() {
+  const panel = document.getElementById('erd-panel');
+  if (currentRole === 'ERD_ASSESSOR' || currentRole === 'ADMIN') {
+    panel.classList.remove('hidden');
+    const list = state.reports.slice().sort((a,b)=> new Date(b.at)-new Date(a.at));
+    document.getElementById('erd-incoming-requests').innerHTML = list.length ? list.map(r => {
+      const roleLabel = r.requesterRole==='GMP_INSPECTOR' ? 'GMP Inspector' : r.requesterRole==='MANUFACTURER' ? 'Manufacturer' : 'Requester';
+      return `
+      <div class="border border-slate-200 rounded-lg p-3">
+        <div class="flex items-center justify-between">
+          <div class="font-semibold">${r.type} — from <span class="text-indigo-700">${r.from}</span> <span class="text-xs bg-slate-100 px-2 py-0.5 rounded-full ml-1">${roleLabel}</span></div>
+          <span class="chip ${r.status==='Fulfilled'?'bg-emerald-100 text-emerald-700':r.status==='In Progress'?'bg-amber-100 text-amber-700':'bg-blue-100 text-blue-700'}">${r.status}</span>
+        </div>
+        <div class="text-xs text-slate-500">${new Date(r.at).toLocaleString()} · ${r.file||''}</div>
+        <div class="text-sm mt-1">${r.reason}</div>
+        ${r.response ? `<div class="mt-2 text-xs bg-emerald-50 border border-emerald-200 rounded-md p-2">
+          <div class="font-semibold text-emerald-700">Response attached:</div>
+          ${r.response.url ? `<a href="${r.response.url}" target="_blank" class="text-emerald-700 underline">${r.response.name||'response'}</a>` : r.response.dataUrl ? `<a href="${r.response.dataUrl}" download="${r.response.name||'response'}" class="text-emerald-700 underline">${r.response.name||'response'}</a>` : `<span>${r.response.name||''}</span>`}
+          ${r.response.note ? `<div class="mt-1 text-slate-600">${r.response.note}</div>` : ''}
+        </div>` : ''}
+        <div class="flex flex-wrap gap-2 mt-2 items-center">
+          <button onclick="setReportStatus('${r.id}','In Progress')" class="px-2 py-1 text-xs border border-slate-300 rounded-md">Mark in progress</button>
+          <label class="px-2 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-md cursor-pointer">
+            Fulfil with file
+            <input type="file" class="hidden" accept=".pdf,.docx,.png,.jpg,.jpeg,.xlsx" onchange="attachReportResponse('${r.id}', this)"/>
+          </label>
+          <button onclick="setReportStatus('${r.id}','Fulfilled')" class="px-2 py-1 text-xs border border-emerald-300 text-emerald-700 rounded-md">Mark fulfilled (no file)</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="text-sm text-slate-400">No incoming requests.</div>';
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+async function attachReportResponse(id, inputEl) {
+  const r = state.reports.find(x => x.id === id);
+  if (!r) return;
+  const f = inputEl.files && inputEl.files[0];
+  if (!f) return;
+  let responseMeta = { name: f.name, size: f.size, type: f.type, at: new Date().toISOString(), by: ROLES[currentRole].name };
+  if (!_serverDown) {
+    try {
+      const res = await uploadEvidenceToServer([f], id);
+      const up = (res.files||[])[0];
+      if (up) { responseMeta.url = up.url; responseMeta.storedAs = up.storedAs; }
+    } catch(err) { console.warn('[pact] response upload failed, embedding locally:', err.message); _serverDown = true; }
+  }
+  if (!responseMeta.url && f.size < 1_500_000) {
+    try { responseMeta.dataUrl = await fileToDataUrl(f); } catch(_){}
+  }
+  r.response = responseMeta;
+  r.status = 'Fulfilled';
+  logActivity(`Attached response to ${r.id} (${f.name}) and marked Fulfilled`);
+  // Notify the requester
+  queueEmail({ id:r.id, fileNumber:r.file, manufacturer:r.from, productName:'', commitmentText:r.reason, status:'Open', assignedTo:'ERD', category:r.type }, true, {
+    to: r.requesterRole === 'MANUFACTURER' ? state.settings.emails.GMP /* fallback inbox */ : state.settings.emails.GMP,
+    subj: `[PACT] Response ready — ${r.type}`,
+    body: `Your information request ${r.id} (${r.type}) has been fulfilled by ERD. Download the response from your PACT dashboard.`,
+  });
+  inputEl.value = '';
+  toast('Response attached and requester notified.');
+  render();
+}
+
+function setReportStatus(id, status) {
+  const r = state.reports.find(x=>x.id===id);
+  if (!r) return;
+  r.status = status;
+  logActivity(`Report request ${r.id} → ${status}`);
+  render();
+}
+
+// --- EVR report request modal ---
+document.getElementById('btn-request-report').addEventListener('click', () => {
+  if (!['MANUFACTURER','GMP_INSPECTOR'].includes(currentRole)) { toast('Only GMP inspectors and manufacturers can raise information requests.'); return; }
+  document.getElementById('rm-file').value = '';
+  document.getElementById('rm-reason').value = '';
+  const modal = document.getElementById('report-modal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+});
+['rm-close','rm-cancel'].forEach(id => document.getElementById(id).addEventListener('click', () => {
+  const m = document.getElementById('report-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+}));
+document.getElementById('rm-submit').addEventListener('click', () => {
+  const type = document.getElementById('rm-type').value;
+  const file = document.getElementById('rm-file').value;
+  const reason = document.getElementById('rm-reason').value.trim();
+  if (!reason) { toast('Please add a short reason.'); return; }
+  const isManu = currentRole === 'MANUFACTURER';
+  const fromLabel = isManu ? (currentManufacturer || 'Unknown company') : ROLES[currentRole].name;
+  const req = {
+    id: 'RPT-' + Math.random().toString(36).slice(2, 8),
+    at: new Date().toISOString(),
+    requesterRole: currentRole,         // MANUFACTURER | GMP_INSPECTOR
+    requesterName: ROLES[currentRole].name,
+    from: fromLabel,
+    by: ROLES[currentRole].name,
+    type, file, reason,
+    status: 'Submitted',
+    response: null,
+  };
+  state.reports.unshift(req);
+  const roleLabel = isManu ? 'Manufacturer' : 'GMP Inspector';
+  queueEmail({ id:req.id, fileNumber:file, manufacturer:fromLabel, productName:'', commitmentText:reason, status:'Open', assignedTo:'ERD', category:type }, true, {
+    to: state.settings.emails.ERD,
+    subj: `[PACT] New information request — ${roleLabel} ${fromLabel}: ${type}`,
+    body: `${roleLabel} ${fromLabel} has requested information from EVR.\n\nType: ${type}\nFile / product: ${file}\n\nReason:\n${reason}\n\nRequest ID: ${req.id}`,
+  });
+  logActivity(`New EVR information request ${req.id} from ${roleLabel} ${fromLabel}`);
+  toast('Request submitted to EVR.');
+  const m = document.getElementById('report-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+  render();
+});
+
+function renderKpis() {
+  const total = state.commitments.length;
+  const open = state.commitments.filter(c => c.status==='Open' || c.status==='In Progress').length;
+  const soon = state.commitments.filter(c => daysUntil(c.dueDate)<=30 && daysUntil(c.dueDate)>=0 && c.status!=='Completed').length;
+  const over = state.commitments.filter(c => c.status==='Overdue').length;
+  document.getElementById('kpi-total').textContent = total;
+  document.getElementById('kpi-open').textContent = open;
+  document.getElementById('kpi-duesoon').textContent = soon;
+  document.getElementById('kpi-overdue').textContent = over;
+  document.getElementById('alert-count-badge').textContent = (soon+over);
+}
+
+function renderCatBars() {
+  const counts = {};
+  CATS.forEach(c => counts[c]=0);
+  state.commitments.forEach(c => counts[c.category] = (counts[c.category]||0)+1);
+  const max = Math.max(1, ...Object.values(counts));
+  const html = CATS.map(c => `
+    <div>
+      <div class="flex justify-between text-xs mb-0.5"><span class="font-semibold">${c}</span><span class="text-slate-500">${counts[c]}</span></div>
+      <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-blue-600 to-purple-600 rounded-full" style="width:${(counts[c]/max)*100}%"></div>
+      </div>
+    </div>`).join('');
+  document.getElementById('cat-bars').innerHTML = html;
+}
+
+function renderActivity() {
+  document.getElementById('activity-feed').innerHTML = state.activity.slice(0,15).map(a => `
+    <li class="border-l-2 border-indigo-400 pl-2">
+      <div class="text-xs text-slate-500">${new Date(a.at).toLocaleString()}</div>
+      <div><span class="font-semibold">${a.who}</span> — ${a.text}</div>
+    </li>`).join('') || '<li class="text-xs text-slate-400">No activity yet.</li>';
+}
+
+function roleVisibilityFilter(c) {
+  const role = currentRole;
+  if (role==='MANUFACTURER') return c.manufacturer === currentManufacturer;
+  if (role==='ADMIN' || role==='ERD_ASSESSOR') return true;
+  if (c.assignedTo==='Both') return true;
+  if (role==='GMP_INSPECTOR')  return c.assignedTo==='GMP';
+  if (role==='PVCT_INSPECTOR') return c.assignedTo==='PVCT';
+  return false;
+}
+function renderQueue() {
+  const mine = state.commitments.filter(roleVisibilityFilter).filter(c => c.status!=='Completed').slice().sort((a,b)=> daysUntil(a.dueDate)-daysUntil(b.dueDate)).slice(0,6);
+  document.getElementById('my-queue').innerHTML = mine.length ? mine.map(c => {
+    const d = daysUntil(c.dueDate);
+    const tag = c.status==='Overdue' ? `<span class="chip bg-rose-100 text-rose-700">Overdue ${Math.abs(d)}d</span>`
+      : d<=14 ? `<span class="chip bg-amber-100 text-amber-700">Due in ${d}d</span>`
+      : `<span class="chip bg-blue-100 text-blue-700">Due in ${d}d</span>`;
+    return `<div class="py-3 flex items-start justify-between gap-3 row-hover cursor-pointer" onclick="openDrawer('${c.id}')">
+      <div>
+        <div class="font-semibold text-slate-800">${c.fileNumber} — ${c.productName}</div>
+        <div class="text-xs text-slate-500">${c.manufacturer} · ${c.category} · ${c.commitmentText.slice(0,110)}${c.commitmentText.length>110?'…':''}</div>
+      </div>
+      <div class="text-right shrink-0">${tag}<div class="text-xs text-slate-500 mt-1">${fmtDate(c.dueDate)}</div></div>
+    </div>`;
+  }).join('') : '<div class="text-sm text-slate-400 py-4">Nothing in your queue for this role.</div>';
+}
+
+// =============== REGISTER TABLE ===============
+function getFilteredRegister() {
+  const q = (document.getElementById('reg-search').value||'').toLowerCase();
+  const s = document.getElementById('reg-status').value;
+  const a = document.getElementById('reg-assign').value;
+  const cat = document.getElementById('reg-category').value;
+  return state.commitments.filter(c => {
+    if (s && c.status!==s) return false;
+    if (a && c.assignedTo!==a) return false;
+    if (cat && c.category!==cat) return false;
+    if (q) {
+      const blob = [c.id,c.fileNumber,c.manufacturer,c.productName,c.commitmentText,c.category].join(' ').toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    if (!roleVisibilityFilter(c)) return false;
+    return true;
+  });
+}
+
+function renderRegister() {
+  const list = getFilteredRegister();
+  const tbody = document.getElementById('reg-tbody');
+  const empty = document.getElementById('reg-empty');
+  if (!list.length) { tbody.innerHTML=''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  tbody.innerHTML = list.map(c => {
+    const statusClass = {
+      'Open':'bg-blue-100 text-blue-700',
+      'In Progress':'bg-amber-100 text-amber-700',
+      'Submitted':'bg-purple-100 text-purple-700',
+      'Completed':'bg-emerald-100 text-emerald-700',
+      'Overdue':'bg-rose-100 text-rose-700'
+    }[c.status] || 'bg-slate-100 text-slate-700';
+    return `<tr class="row-hover cursor-pointer" onclick="openDrawer('${c.id}')">
+      <td class="p-3 font-mono text-xs">${c.id}</td>
+      <td class="p-3 font-semibold">${c.fileNumber}</td>
+      <td class="p-3">${c.manufacturer}</td>
+      <td class="p-3">${c.productName}</td>
+      <td class="p-3 max-w-xs"><div class="truncate" title="${c.commitmentText.replace(/"/g,'&quot;')}">${c.commitmentText}</div></td>
+      <td class="p-3">${c.category}</td>
+      <td class="p-3">${fmtDate(c.dueDate)}</td>
+      <td class="p-3"><span class="chip ${statusClass}">${c.status}</span></td>
+      <td class="p-3">${c.assignedTo}</td>
+      <td class="p-3 text-xs text-slate-500">${c.source}</td>
+    </tr>`;
+  }).join('');
+}
+
+['reg-search','reg-status','reg-assign','reg-category'].forEach(id => {
+  document.getElementById(id).addEventListener('input', renderRegister);
+  document.getElementById(id).addEventListener('change', renderRegister);
+});
+
+// =============== KANBAN ===============
+function renderKanban() {
+  const cols = { 'Open':[], 'In Progress':[], 'Submitted':[], 'Completed':[] };
+  state.commitments.filter(roleVisibilityFilter).forEach(c => {
+    const col = c.status==='Overdue' ? 'Open' : (cols[c.status] ? c.status : 'Open');
+    cols[col].push(c);
+  });
+  for (const k of Object.keys(cols)) {
+    const body = document.querySelector(`[data-col-body="${k}"]`);
+    const badge = document.getElementById('col-count-'+k.replace(' ',''));
+    if (badge) badge.textContent = cols[k].length;
+    body.innerHTML = cols[k].map(c => {
+      const overdue = c.status==='Overdue';
+      return `<div draggable="true" ondragstart="onDrag(event,'${c.id}')" class="p-2 rounded-lg border ${overdue?'border-rose-300 bg-rose-50':'border-slate-200 bg-slate-50'} hover:shadow cursor-pointer" onclick="openDrawer('${c.id}')">
+        <div class="text-xs font-semibold ${overdue?'text-rose-700':'text-slate-700'}">${c.fileNumber} · ${c.manufacturer}</div>
+        <div class="text-sm font-semibold">${c.productName}</div>
+        <div class="text-xs text-slate-500 mt-1">${c.category} · due ${fmtDate(c.dueDate)}</div>
+        <div class="text-xs text-slate-600 mt-1">${c.commitmentText.slice(0,80)}${c.commitmentText.length>80?'…':''}</div>
+      </div>`;
+    }).join('');
+    const col = document.querySelector(`[data-col="${k}"]`);
+    col.ondragover = (e)=> e.preventDefault();
+    col.ondrop = (e)=> { e.preventDefault(); onDrop(e,k); };
+  }
+}
+function onDrag(e,id){ e.dataTransfer.setData('id',id); }
+function onDrop(e,col){
+  const id = e.dataTransfer.getData('id');
+  const c = state.commitments.find(x=>x.id===id);
+  if (!c) return;
+  c.status = col;
+  logActivity(`Moved ${c.id} → ${col}`);
+  toast(`${c.id} → ${col}`);
+  render();
+}
+
+// =============== ALERTS ===============
+function renderAlerts() {
+  document.getElementById('alert-window-label').textContent = state.settings.alertDays;
+  const list = state.commitments.filter(c => c.status!=='Completed' && c.status!=='Submitted' && (c.status==='Overdue' || daysUntil(c.dueDate)<=state.settings.alertDays)).sort((a,b)=>daysUntil(a.dueDate)-daysUntil(b.dueDate));
+  document.getElementById('alert-list').innerHTML = list.length ? list.map(c => {
+    const d = daysUntil(c.dueDate);
+    const overdue = c.status==='Overdue';
+    return `<div class="flex items-center justify-between border ${overdue?'border-rose-200 bg-rose-50':'border-amber-200 bg-amber-50'} rounded-lg p-3">
+      <div>
+        <div class="font-semibold">${c.fileNumber} — ${c.manufacturer} · ${c.productName}</div>
+        <div class="text-xs text-slate-600">${c.commitmentText}</div>
+        <div class="text-xs mt-1 ${overdue?'text-rose-700':'text-amber-700'} font-semibold">${overdue? 'Overdue by '+Math.abs(d)+' days':'Due in '+d+' days'} · Assignee: ${c.assignedTo}</div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openDrawer('${c.id}')" class="px-2 py-1 text-xs border border-slate-300 rounded-md">Open</button>
+        <button onclick="composeEmail('${c.id}')" class="px-2 py-1 text-xs bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-md">Email</button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="text-sm text-slate-400">No alerts right now. Nice.</div>';
+}
+
+function renderOutbox() {
+  document.getElementById('email-outbox').innerHTML = state.outbox.length ? state.outbox.map(e => `
+    <details class="border border-slate-200 rounded-lg p-3 bg-slate-50">
+      <summary class="font-semibold">${e.subject} <span class="text-xs text-slate-500 font-normal">— ${new Date(e.at).toLocaleString()}</span></summary>
+      <div class="text-xs text-slate-500 mt-2">To: ${e.to}</div>
+      <pre class="whitespace-pre-wrap text-xs bg-white p-2 rounded mt-1 border border-slate-200">${e.body}</pre>
+    </details>`).join('') : '<div class="text-sm text-slate-400">No emails sent yet.</div>';
+}
+
+document.getElementById('btn-run-alert-check').addEventListener('click', () => {
+  const list = state.commitments.filter(c => c.status!=='Completed' && c.status!=='Submitted' && (c.status==='Overdue' || daysUntil(c.dueDate)<=state.settings.alertDays));
+  if (!list.length) { toast('No alerts to send.'); return; }
+  list.forEach(c => queueEmail(c, /*auto*/true));
+  logActivity(`Alert check fired — ${list.length} email(s) queued.`);
+  toast(`Queued ${list.length} alert email(s).`);
+  render();
+});
+
+function composeEmail(id) {
+  const c = state.commitments.find(x=>x.id===id);
+  if (!c) return;
+  const to = (c.assignedTo==='GMP' ? state.settings.emails.GMP : c.assignedTo==='PVCT' ? state.settings.emails.PVCT : state.settings.emails.GMP+', '+state.settings.emails.PVCT);
+  const subj = `[PACT] ${c.status==='Overdue'?'OVERDUE':'ACTION'} — ${c.fileNumber} ${c.manufacturer}: ${c.category} commitment`;
+  const body = `Dear Colleague,
+
+This is an automated alert from PACT (Post Approval Commitments Tracker).
+
+  Commitment ID:   ${c.id}
+  File Number:     ${c.fileNumber}
+  Manufacturer:    ${c.manufacturer}
+  Product:         ${c.productName}
+  Category:        ${c.category}
+  Due date:        ${fmtDate(c.dueDate)} (${c.status==='Overdue'?'OVERDUE by '+Math.abs(daysUntil(c.dueDate))+' days':'due in '+daysUntil(c.dueDate)+' days'})
+  Current status:  ${c.status}
+
+Commitment:
+"${c.commitmentText}"
+
+Please review and update the status in PACT.
+
+— MCAZ · Evaluation & Registration Division`;
+  document.getElementById('em-to').textContent = to;
+  document.getElementById('em-subj').textContent = subj;
+  document.getElementById('em-body').textContent = body;
+  const modal = document.getElementById('email-modal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  document.getElementById('em-send').onclick = () => { queueEmail(c,false,{to,subj,body}); modal.classList.add('hidden'); modal.classList.remove('flex'); toast('Email sent (simulated).'); render(); };
+}
+
+function queueEmail(c, auto, override) {
+  const to = override?.to || (c.assignedTo==='GMP' ? state.settings.emails.GMP : c.assignedTo==='PVCT' ? state.settings.emails.PVCT : state.settings.emails.GMP+', '+state.settings.emails.PVCT);
+  const subject = override?.subj || `[PACT] ${c.status==='Overdue'?'OVERDUE':'ACTION'} — ${c.fileNumber} ${c.manufacturer}`;
+  const body = override?.body || `Automated alert for ${c.id} (${c.fileNumber}).`;
+  state.outbox.unshift({ at:new Date().toISOString(), to, subject, body, commitmentId:c.id, auto:!!auto });
+  state.outbox = state.outbox.slice(0,50);
+  logActivity(`Email ${auto?'auto-':''}sent to ${to} re: ${c.id}`);
+}
+
+['em-close','em-cancel'].forEach(id => document.getElementById(id).addEventListener('click', () => {
+  const m = document.getElementById('email-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+}));
+
+// =============== DRAWER ===============
+function openDrawer(id) {
+  const c = state.commitments.find(x=>x.id===id);
+  if (!c) return;
+  c.evidence = c.evidence || [];
+  document.getElementById('drawer').classList.remove('hidden');
+  document.getElementById('d-id').textContent = c.id;
+  document.getElementById('d-product').textContent = c.productName;
+  document.getElementById('d-sub').textContent = `${c.fileNumber} · ${c.manufacturer} · ${c.certificateType||''}`;
+  document.getElementById('d-fileno').value = c.fileNumber;
+  document.getElementById('d-manu').value = c.manufacturer;
+  document.getElementById('d-cat').value = c.category;
+  document.getElementById('d-assign').value = c.assignedTo;
+  document.getElementById('d-due').value = c.dueDate;
+  document.getElementById('d-status').value = c.status;
+  document.getElementById('d-text').value = c.commitmentText;
+
+  // Role-aware drawer: manufacturers get a read-only header view + upload evidence + mark submitted.
+  const isManu = currentRole === 'MANUFACTURER';
+  const readonlyIds = ['d-fileno','d-manu','d-cat','d-assign','d-due','d-text'];
+  readonlyIds.forEach(idk => { const el = document.getElementById(idk); if (el) { el.disabled = isManu; el.classList.toggle('bg-slate-50', isManu); } });
+  document.getElementById('d-status').disabled = isManu; // manufacturer uses Mark-as-Submitted instead
+  document.getElementById('d-save').classList.toggle('hidden', isManu);
+  document.getElementById('d-email').classList.toggle('hidden', isManu);
+  document.getElementById('d-delete').classList.toggle('hidden', !ROLES[currentRole].canDelete);
+  document.getElementById('d-mark-submitted').classList.toggle('hidden', !isManu);
+
+  renderEvidence(c);
+  renderTimeline(c);
+
+  // Evidence upload handler — POSTs files to /api/evidence (multer), falls back to in-browser data-URL when offline.
+  const fileEl = document.getElementById('d-evidence-file');
+  fileEl.onchange = async (ev) => {
+    const files = Array.from(ev.target.files||[]);
+    let uploaded = [];
+    if (!_serverDown) {
+      try {
+        const r = await uploadEvidenceToServer(files, c.id);
+        uploaded = r.files || [];
+      } catch(err) { console.warn('[pact] evidence upload failed, falling back to local:', err.message); _serverDown = true; }
+    }
+    if (uploaded.length) {
+      uploaded.forEach(m => { c.evidence.unshift(m); state.evidence.unshift({ commitmentId:c.id, ...m }); });
+    } else {
+      // Offline / fallback path
+      for (const f of files) {
+        const meta = { id:'EV-'+Math.random().toString(36).slice(2,8), name:f.name, size:f.size, type:f.type, at:new Date().toISOString(), by:ROLES[currentRole].name, role:currentRole, company:currentManufacturer||'' };
+        if (f.size < 1_500_000) { try { meta.dataUrl = await fileToDataUrl(f); } catch(_){} }
+        c.evidence.unshift(meta);
+        state.evidence.unshift({ commitmentId:c.id, ...meta });
+      }
+    }
+    logActivity(`${files.length} evidence file(s) uploaded against ${c.id}`);
+    // If the commitment was Open/In Progress, bump it to Submitted automatically
+    if (isManu && (c.status==='Open' || c.status==='In Progress' || c.status==='Overdue')) {
+      c.status = 'Submitted';
+      c.notes = c.notes || [];
+      c.notes.unshift({ at:new Date().toISOString(), by:ROLES[currentRole].name, text:`Evidence submitted: ${files.map(f=>f.name).join(', ')}` });
+    }
+    toast(`Uploaded ${files.length} evidence file(s).`);
+    fileEl.value = '';
+    renderEvidence(c); renderTimeline(c); render();
+  };
+
+  document.getElementById('d-mark-submitted').onclick = () => {
+    if ((c.evidence||[]).length === 0) {
+      if (!confirm('No evidence files uploaded yet. Mark as Submitted anyway?')) return;
+    }
+    c.status = 'Submitted';
+    c.notes = c.notes || [];
+    c.notes.unshift({ at:new Date().toISOString(), by:ROLES[currentRole].name, text:'Commitment marked as Submitted by manufacturer.' });
+    logActivity(`${c.id} marked Submitted by ${ROLES[currentRole].name}`);
+    // Notify inspectorate via outbox
+    queueEmail(c, true, {
+      to: state.settings.emails.GMP + ', ' + state.settings.emails.ERD,
+      subj: `[PACT] Evidence submitted — ${c.fileNumber} ${c.manufacturer}`,
+      body: `${c.manufacturer} has submitted evidence for commitment ${c.id}.\n\nCommitment: ${c.commitmentText}\n\nPlease log in to PACT to review.`,
+    });
+    toast('Submitted — inspectorate notified.');
+    renderTimeline(c); render();
+  };
+
+  document.getElementById('d-save').onclick = () => {
+    if (!ROLES[currentRole].canEdit) { toast('Your role cannot edit this commitment.'); return; }
+    c.fileNumber = document.getElementById('d-fileno').value;
+    c.manufacturer = document.getElementById('d-manu').value;
+    c.category = document.getElementById('d-cat').value;
+    c.assignedTo = document.getElementById('d-assign').value;
+    c.dueDate = document.getElementById('d-due').value;
+    c.status = document.getElementById('d-status').value;
+    c.commitmentText = document.getElementById('d-text').value;
+    logActivity(`Updated ${c.id}`);
+    toast('Saved.');
+    render();
+  };
+  document.getElementById('d-email').onclick = () => composeEmail(c.id);
+  document.getElementById('d-delete').onclick = () => {
+    if (!ROLES[currentRole].canDelete) { toast('Only admins can delete.'); return; }
+    if (!confirm('Delete '+c.id+'?')) return;
+    state.commitments = state.commitments.filter(x => x.id!==c.id);
+    logActivity(`Deleted ${c.id}`);
+    document.getElementById('drawer').classList.add('hidden');
+    toast('Deleted.');
+    render();
+  };
+  document.getElementById('d-note-add').onclick = () => {
+    const txt = document.getElementById('d-note').value.trim();
+    if (!txt) return;
+    c.notes = c.notes || [];
+    c.notes.unshift({ at:new Date().toISOString(), by:ROLES[currentRole].name, text:txt });
+    document.getElementById('d-note').value = '';
+    logActivity(`Commented on ${c.id}`);
+    renderTimeline(c); render();
+  };
+}
+function renderTimeline(c) {
+  const tl = (c.notes||[]).map(n => `
+    <div class="border-l-2 border-indigo-300 pl-3">
+      <div class="text-xs text-slate-500">${new Date(n.at).toLocaleString()} · ${n.by}</div>
+      <div>${n.text}</div>
+    </div>`).join('') || '<div class="text-xs text-slate-400">No notes yet.</div>';
+  document.getElementById('d-timeline').innerHTML = tl;
+}
+
+function renderEvidence(c) {
+  const host = document.getElementById('d-evidence-list');
+  const list = c.evidence || [];
+  if (!list.length) { host.innerHTML = '<div class="text-xs text-slate-400">No evidence files uploaded yet.</div>'; return; }
+  host.innerHTML = list.map(e => `
+    <div class="flex items-center justify-between border border-slate-200 rounded-lg p-2">
+      <div>
+        <div class="font-semibold text-sm">${e.name}</div>
+        <div class="text-xs text-slate-500">${(e.size/1024).toFixed(1)} KB · ${new Date(e.at).toLocaleString()} · ${e.by}</div>
+      </div>
+      <div class="flex gap-1">
+        ${e.url ? `<a href="${e.url}" target="_blank" class="px-2 py-1 text-xs border border-slate-300 rounded-md">Open</a>` : e.dataUrl ? `<a href="${e.dataUrl}" download="${e.name}" class="px-2 py-1 text-xs border border-slate-300 rounded-md">Download</a>` : '<span class="text-xs text-slate-400 px-2">(metadata only)</span>'}
+      </div>
+    </div>`).join('');
+}
+
+function fileToDataUrl(f) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(f);
+  });
+}
+document.getElementById('d-close').onclick = () => document.getElementById('drawer').classList.add('hidden');
+
+// =============== INGEST ===============
+document.getElementById('file-input-open').addEventListener('click', () => document.getElementById('file-input-single').click());
+['file-input','file-input-single'].forEach(id => {
+  document.getElementById(id).addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files||[]);
+    if (!files.length) return;
+    toast(`Processing ${files.length} file(s)…`);
+    for (const f of files) {
+      const ext = f.name.toLowerCase().split('.').pop();
+      let extracted = { raw:'', scanned:false };
+      if (ext==='pdf') {
+        extracted = await extractPdfText(f);
+      } else if (['png','jpg','jpeg'].includes(ext)) {
+        extracted = { raw:'', scanned:true };
+      } else if (ext==='docx') {
+        // docx text extraction would need mammoth.js; for prototype just store filename hint
+        extracted = { raw: f.name.replace(/[_-]/g,' ').replace(/\.docx$/i,''), scanned:false };
+      }
+      const guess = inferFields(extracted.raw, f.name);
+      state.review.unshift({
+        id:'RVW-'+(Math.random().toString(36).slice(2,8)),
+        sourceFile: f.name,
+        source: 'Folder Upload',
+        scanned: extracted.scanned,
+        fields: guess,
+      });
+    }
+    logActivity(`Ingested ${files.length} file(s) from folder upload.`);
+    render();
+    document.querySelector('[data-tab="ingest"]').click();
+    renderReview();
+  });
+});
+
+// =============== VARIATIONS APPROVAL — BATCH INGEST ===============
+document.getElementById('var-input-open').addEventListener('click', () => document.getElementById('var-input-single').click());
+['var-input','var-input-single'].forEach(id => {
+  document.getElementById(id).addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files||[]);
+    if (!files.length) return;
+    const status = document.getElementById('var-status');
+    status.textContent = `Processing ${files.length} letter(s)…`;
+    let totalRows = 0, scannedCount = 0;
+    for (const f of files) {
+      const ext = f.name.toLowerCase().split('.').pop();
+      let extracted = { raw:'', scanned:false };
+      if (ext==='pdf') {
+        extracted = await extractPdfText(f);
+      } else if (ext==='docx') {
+        extracted = { raw: f.name.replace(/[_-]/g,' ').replace(/\.docx$/i,''), scanned:false };
+      }
+      if (extracted.scanned) scannedCount++;
+      const rows = splitVariationLetter(extracted.raw, f.name);
+      rows.forEach(fields => {
+        state.review.unshift({
+          id:'RVW-'+(Math.random().toString(36).slice(2,8)),
+          sourceFile: f.name,
+          source: 'Variations Batch',
+          scanned: extracted.scanned,
+          fields,
+        });
+      });
+      totalRows += rows.length;
+    }
+    logActivity(`Variations batch: ${files.length} letter(s) → ${totalRows} commitment row(s)${scannedCount?`, ${scannedCount} flagged as scanned`:''}.`);
+    status.textContent = `Done — ${files.length} letter(s) → ${totalRows} commitment(s) in review queue.`;
+    toast(`${totalRows} variation commitment(s) queued for review.`);
+    saveState(); render();
+    document.querySelector('[data-tab="ingest"]').click();
+    renderReview();
+  });
+});
+
+// Variations letters typically list multiple commitments. Pull each numbered/lettered
+// item out of the body text and emit one review row per item, all pre-tagged as
+// Variation Approval. Variation reference & type are captured and prefixed into
+// the commitment text so they survive into the register and are searchable.
+function splitVariationLetter(text, filename) {
+  const base = inferFields(text||'', filename||'');
+  base.certificateType = 'Variation Approval';
+  base.category        = 'Variation';
+  base.assignedTo      = base.assignedTo || 'Both';
+
+  const blob = (text||'') + ' ';
+  const varRef = (blob.match(/(?:variation\s+(?:ref(?:erence)?|no\.?|number|application)[\s:]*)([A-Z0-9][A-Z0-9\/\-]{2,24})/i) || [])[1] || '';
+  const varTypeMatch = blob.match(/\btype\s*(IA|IB|II|I)\b/i);
+  const varType = varTypeMatch ? `Type ${varTypeMatch[1].toUpperCase()}` : '';
+  const tag = (varRef || varType) ? `[${[varRef && 'Var '+varRef, varType].filter(Boolean).join(' · ')}] ` : '';
+
+  // Look for numbered / lettered items, e.g. "1.", "1)", "i.", "a)" with a body of 20–500 chars
+  const items = [];
+  const reNum = /(?:^|\n)\s*(?:\d{1,2}[\.\)]|[a-z][\.\)]|[ivxl]{1,4}[\.\)])\s+([^\n]{20,500})/gim;
+  let m;
+  while ((m = reNum.exec(blob)) !== null) {
+    const item = m[1].trim().replace(/\s+/g,' ');
+    if (item && !items.includes(item)) items.push(item);
+  }
+
+  if (items.length < 2) {
+    // Single commitment — keep base fields, just decorate the text.
+    return [{ ...base, commitmentText: tag + (base.commitmentText || '(Please enter the commitment text from the variation letter.)') }];
+  }
+  return items.map(item => ({ ...base, commitmentText: tag + item }));
+}
+
+async function extractPdfText(file) {
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    let txt = '';
+    for (let i=1;i<=Math.min(pdf.numPages,5);i++) {
+      const page = await pdf.getPage(i);
+      const tc = await page.getTextContent();
+      txt += tc.items.map(it=>it.str).join(' ') + '\n';
+    }
+    const scanned = txt.trim().length < 40; // heuristic: very little text ⇒ likely scanned
+    return { raw:txt, scanned };
+  } catch(err) {
+    console.warn('PDF parse failed', err);
+    return { raw:'', scanned:true };
+  }
+}
+
+// Cheap heuristics to pre-fill fields — assessors confirm/edit in review queue.
+function inferFields(text, filename) {
+  const t = (text||'') + ' ' + (filename||'');
+  const fileNo = (t.match(/\b([A-Z]{1,2}\d{2,5})\b/) || [])[1] || (filename.match(/\b([A-Z]\d{2,4})\b/)||[])[1] || '';
+  const manufacturers = ['Cipla','Aurobindo','Varichem','Glenmark','Hetero','Dr. Reddy','Datlabs','CAPS','Sun Pharma','Lupin','Teva','Mylan','Sandoz','Ranbaxy','Zentiva'];
+  const manu = manufacturers.find(m => t.toLowerCase().includes(m.toLowerCase())) || '';
+  const product = (t.match(/(Levosalbutamol|Amoxicillin|Artemether|Telmisartan|Dolutegravir|Metformin|Paracetamol|Ferrous Sulphate|Ibuprofen|Azithromycin)[^\.\n]{0,60}/i) || [])[0] || '';
+  const isGmp = /GMP|good manufacturing practice/i.test(t);
+  const isVar = /variation|variation approval/i.test(t);
+  const cert = isGmp ? 'GMP Certificate' : isVar ? 'Variation Approval' : 'Registration Certificate';
+  const commit = (t.match(/(commitment|shall submit|undertake[s]? to|required to submit)[^\.]{10,180}/i) || [])[0] || '';
+  let cat = 'Quality';
+  if (/stability/i.test(t)) cat='Stability';
+  else if (/PSUR|pharmacovigilance|PV/i.test(t)) cat='Pharmacovigilance';
+  else if (/label|leaflet|package insert|PIL/i.test(t)) cat='Labelling';
+  else if (/manufactur|equipment qualif|process valid/i.test(t)) cat='Manufacturing';
+  else if (/variation/i.test(t)) cat='Variation';
+  const assignedTo = cat==='Pharmacovigilance' ? 'PVCT' : (cat==='Manufacturing'||cat==='Quality') ? 'GMP' : 'Both';
+  const due = new Date(); due.setMonth(due.getMonth()+6);
+  return {
+    fileNumber: fileNo,
+    manufacturer: manu,
+    productName: product,
+    certificateType: cert,
+    commitmentText: commit || '(Please enter the commitment text from the certificate.)',
+    category: cat,
+    assignedTo,
+    dueDate: due.toISOString().slice(0,10),
+  };
+}
+
+function renderReview() {
+  const host = document.getElementById('review-queue');
+  const empty = document.getElementById('review-empty');
+  if (!state.review.length) { host.innerHTML=''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  host.innerHTML = state.review.map(r => `
+    <div class="border border-slate-200 rounded-xl p-3" data-rid="${r.id}">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs text-slate-500">${r.source} · ${r.sourceFile||'(no file)'} ${r.scanned?'<span class="chip bg-amber-100 text-amber-700 ml-1">Scanned — review</span>':''}</div>
+        <div class="flex gap-2">
+          <button onclick="approveReview('${r.id}')" class="px-2 py-1 text-xs bg-emerald-600 text-white rounded-md">Approve &amp; save</button>
+          <button onclick="dropReview('${r.id}')" class="px-2 py-1 text-xs border border-slate-300 rounded-md">Discard</button>
+        </div>
+      </div>
+      <div class="grid md:grid-cols-2 gap-2 text-sm">
+        <label>File No.<input data-f="fileNumber" value="${r.fields.fileNumber||''}" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Manufacturer<input data-f="manufacturer" value="${r.fields.manufacturer||''}" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Product<input data-f="productName" value="${r.fields.productName||''}" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Certificate type<input data-f="certificateType" value="${r.fields.certificateType||''}" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+        <label>Category<select data-f="category" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">${CATS.map(c=>`<option ${c===r.fields.category?'selected':''}>${c}</option>`).join('')}</select></label>
+        <label>Assignee<select data-f="assignedTo" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">${['GMP','PVCT','Both'].map(c=>`<option ${c===r.fields.assignedTo?'selected':''}>${c}</option>`).join('')}</select></label>
+        <label>Due date<input type="date" data-f="dueDate" value="${r.fields.dueDate||''}" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md"/></label>
+      </div>
+      <label class="block mt-2 text-sm">Commitment text
+        <textarea data-f="commitmentText" rows="2" class="mt-1 w-full px-2 py-1.5 border border-slate-300 rounded-md">${r.fields.commitmentText||''}</textarea>
+      </label>
+    </div>
+  `).join('');
+}
+
+function readReviewFields(rid) {
+  const host = document.querySelector(`[data-rid="${rid}"]`);
+  const fields = {};
+  host.querySelectorAll('[data-f]').forEach(el => { fields[el.dataset.f] = el.value; });
+  return fields;
+}
+
+function approveReview(rid) {
+  const r = state.review.find(x => x.id===rid);
+  if (!r) return;
+  const fields = readReviewFields(rid);
+  const c = {
+    id: nextId(),
+    fileNumber: fields.fileNumber || '(unknown)',
+    manufacturer: fields.manufacturer || '(unknown)',
+    productName: fields.productName || '(unknown)',
+    certificateType: fields.certificateType || 'Registration Certificate',
+    commitmentText: fields.commitmentText || '',
+    category: fields.category || 'Quality',
+    dueDate: fields.dueDate || '',
+    status: 'Open',
+    assignedTo: fields.assignedTo || 'Both',
+    source: r.source,
+    sourceFile: r.sourceFile,
+    addedBy: ROLES[currentRole].name,
+    addedAt: new Date().toISOString(),
+    notes: [],
+  };
+  state.commitments.unshift(c);
+  state.review = state.review.filter(x => x.id!==rid);
+  logActivity(`Saved ${c.id} from ${r.source}.`);
+  toast(`${c.id} saved to register.`);
+  render(); renderReview();
+}
+function dropReview(rid) {
+  state.review = state.review.filter(x => x.id!==rid);
+  renderReview(); render();
+}
+document.getElementById('btn-review-approve-all').addEventListener('click', () => {
+  const ids = state.review.map(r=>r.id);
+  if (!ids.length) { toast('Review queue is empty.'); return; }
+  ids.forEach(approveReview);
+});
+document.getElementById('btn-review-clear').addEventListener('click', () => { state.review=[]; renderReview(); toast('Review queue cleared.'); });
+
+// =============== HARVESTERS (STUBS) ===============
+const ZIMDIS_MOCK = [
+  { fileNumber:'T409', manufacturer:'Natco Pharma', productName:'Sofosbuvir 400 mg Tablets', certificateType:'Registration Certificate', commitmentText:'Submit bioequivalence follow-up data against WHO reference within 12 months.', category:'Quality', assignedTo:'Both', dueDate:null },
+  { fileNumber:'T410', manufacturer:'Macleods Pharma', productName:'Rifampicin/Isoniazid FDC 150/75 mg', certificateType:'Registration Certificate', commitmentText:'Quarterly batch release summary to be submitted to MCAZ ERD for first 2 years.', category:'Manufacturing', assignedTo:'GMP', dueDate:null },
+];
+const SP_MOCK = [
+  { fileNumber:'U221', manufacturer:'Pharmanova', productName:'Chlorpromazine 25 mg Tablets', certificateType:'Variation Approval', commitmentText:'Revise specification limits for related substances in line with USP-NF monograph update.', category:'Quality', assignedTo:'ERD', dueDate:null },
+  { fileNumber:'U222', manufacturer:'Datlabs (Pvt) Ltd', productName:'Multivitamin Syrup', certificateType:'Registration Certificate', commitmentText:'Submit 6-month accelerated + 12-month long-term stability on the commercial batches.', category:'Stability', assignedTo:'GMP', dueDate:null },
+];
+
+function stubHarvest(source, rows) {
+  const addMonths = (m)=>{ const d=new Date(); d.setMonth(d.getMonth()+m); return d.toISOString().slice(0,10); };
+  rows.forEach(r => {
+    state.review.unshift({
+      id:'RVW-'+(Math.random().toString(36).slice(2,8)),
+      sourceFile: null,
+      source,
+      scanned:false,
+      fields: { ...r, dueDate: r.dueDate || addMonths(6) },
+    });
+  });
+  if (source==='ZimDis API') state.lastSync.zimdis = new Date().toISOString();
+  if (source==='SharePoint')  state.lastSync.sharepoint = new Date().toISOString();
+  logActivity(`${source}: harvested ${rows.length} records.`);
+  toast(`Pulled ${rows.length} from ${source}.`);
+  render(); renderReview();
+  document.querySelector('[data-tab="ingest"]').click();
+}
+
+async function harvestFromApi(endpoint, sourceLabel, fallbackRows, statusElId) {
+  let rows = fallbackRows;
+  if (!_serverDown) {
+    try {
+      const r = await fetch(API_BASE + endpoint, { method:'POST', headers: apiHeaders() });
+      if (r.ok) { const json = await r.json(); rows = json.rows || rows; }
+    } catch(err) { console.warn('[pact] harvest API failed, using local mock:', err.message); }
+  }
+  stubHarvest(sourceLabel, rows.map(r=>({...r})));
+  if (statusElId) document.getElementById(statusElId).textContent = 'Last sync: '+new Date().toLocaleString();
+}
+document.getElementById('btn-zimdis').addEventListener('click', () => harvestFromApi('/api/harvest/zimdis', 'ZimDis API', ZIMDIS_MOCK, 'zimdis-status'));
+document.getElementById('btn-sharepoint').addEventListener('click', () => harvestFromApi('/api/harvest/sharepoint', 'SharePoint', SP_MOCK, 'sp-status'));
+
+// =============== EXPORT / IMPORT ===============
+document.getElementById('btn-export-json').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state,null,2)], { type:'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `pact-register-${new Date().toISOString().slice(0,10)}.json`; a.click();
+});
+document.getElementById('btn-export-csv').addEventListener('click', () => {
+  if (!_serverDown) { window.location.href = API_BASE + '/api/export.csv'; return; }
+  // Offline fallback — export from local state
+  const esc = v => `"${String(v??'').replace(/"/g,'""').replace(/\r?\n/g,' ')}"`;
+  const head = ['ID','FileNumber','Manufacturer','Product','CertificateType','Category','CommitmentText','DueDate','Status','AssignedTo','Source','SourceFile','AddedBy','AddedAt'];
+  const rows = [head.map(esc).join(',')];
+  state.commitments.forEach(c => rows.push([c.id,c.fileNumber,c.manufacturer,c.productName,c.certificateType,c.category,c.commitmentText,c.dueDate,c.status,c.assignedTo,c.source,c.sourceFile||'',c.addedBy,c.addedAt].map(esc).join(',')));
+  const blob = new Blob([rows.join('\n')], { type:'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `pact-register-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+});
+document.getElementById('import-json').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const txt = await f.text(); const obj = JSON.parse(txt);
+    if (!obj.commitments) throw new Error('Invalid PACT export');
+    state = obj; logActivity('Imported register from JSON file.'); toast('Imported.'); render();
+  } catch(err) { toast('Import failed: '+err.message); }
+});
+
+// =============== SETTINGS ===============
+function renderSettings() {
+  document.getElementById('set-days').value = state.settings.alertDays;
+  document.getElementById('set-gmp-email').value = state.settings.emails.GMP;
+  document.getElementById('set-pvct-email').value = state.settings.emails.PVCT;
+  document.getElementById('set-erd-email').value = state.settings.emails.ERD;
+  document.getElementById('set-zimdis-url').value = state.settings.zimdis.url;
+  document.getElementById('set-zimdis-token').value = state.settings.zimdis.token;
+  document.getElementById('set-sp-url').value = state.settings.sharepoint.url;
+  document.getElementById('set-sp-lib').value = state.settings.sharepoint.lib;
+}
+document.getElementById('btn-save-settings').addEventListener('click', () => {
+  state.settings.alertDays = parseInt(document.getElementById('set-days').value||'30',10);
+  state.settings.emails.GMP = document.getElementById('set-gmp-email').value;
+  state.settings.emails.PVCT = document.getElementById('set-pvct-email').value;
+  state.settings.emails.ERD = document.getElementById('set-erd-email').value;
+  state.settings.zimdis.url = document.getElementById('set-zimdis-url').value;
+  state.settings.zimdis.token = document.getElementById('set-zimdis-token').value;
+  state.settings.sharepoint.url = document.getElementById('set-sp-url').value;
+  state.settings.sharepoint.lib = document.getElementById('set-sp-lib').value;
+  logActivity('Settings updated.'); toast('Saved.'); render();
+});
+document.getElementById('btn-reset-seed').addEventListener('click', () => {
+  if (!confirm('Replace the entire register with the demo seed?')) return;
+  state = SEED(); render(); toast('Reset to seed.');
+});
+
+// =============== INIT ===============
+(async function init() {
+  // Pull authoritative state from the server; if unreachable we keep whatever loadState()/SEED() gave us.
+  await fetchServerState();
+  if (_serverDown) {
+    const bar = document.createElement('div');
+    bar.className = 'bg-amber-50 border-b border-amber-200 text-amber-900 text-sm px-6 py-2 text-center';
+    bar.innerHTML = '⚠️ PACT server unreachable — running in offline mode. Changes stay in this browser until the server comes back.';
+    document.body.insertBefore(bar, document.body.firstChild);
+  }
+  syncManufacturerContext();
+  // Real-time heartbeat — re-reconcile every 60s and poll server for updates from other users
+  setInterval(async () => {
+    reconcileStatuses();
+    if (!_serverDown) { await fetchServerState(); }
+    renderKpis(); renderAlerts(); renderKanban();
+  }, 60*1000);
+  render();
+  renderReview();
+})();
+</script>
+</body>
+</html>
